@@ -68,4 +68,8 @@ class SetupViewModel(private val repository: WorkoutRepository) : ViewModel() {
   fun resetExercisesToDefault() {
     repository.resetExercisesToDefault()
   }
+
+  fun getCompletedWorkoutDates(): Set<String> {
+    return repository.getCompletedWorkoutDates()
+  }
 }

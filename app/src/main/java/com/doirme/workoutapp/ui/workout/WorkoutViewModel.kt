@@ -170,6 +170,7 @@ class WorkoutViewModel(
       isPaused = false
     )
     repository.clearActiveSession()
+    repository.recordWorkoutCompletion()
     _events.tryEmit(WorkoutEvent.PlayComplete)
   }
 

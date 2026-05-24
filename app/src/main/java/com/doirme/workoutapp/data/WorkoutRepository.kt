@@ -24,6 +24,8 @@ interface WorkoutRepository {
   fun loadActiveSession(): ActiveSession?
   fun clearActiveSession()
   fun resetExercisesToDefault()
+  fun recordWorkoutCompletion()
+  fun getCompletedWorkoutDates(): Set<String>
 }
 
 class SharedPreferencesWorkoutRepository(context: Context) : WorkoutRepository {
@@ -48,6 +50,18 @@ class SharedPreferencesWorkoutRepository(context: Context) : WorkoutRepository {
   override fun resetExercisesToDefault() {
     val current = config.value
     saveConfig(current.copy(exercises = defaultExercises))
+  }
+
+  override fun recordWorkoutCompletion() {
+    val sdf = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+    val today = sdf.format(java.util.Date())
+    val completed = getCompletedWorkoutDates().toMutableSet()
+    completed.add(today)
+    sharedPreferences.edit().putStringSet("completed_workout_dates", completed).apply()
+  }
+
+  override fun getCompletedWorkoutDates(): Set<String> {
+    return sharedPreferences.getStringSet("completed_workout_dates", emptySet()) ?: emptySet()
   }
 
   private val _config = MutableStateFlow(loadConfig())
