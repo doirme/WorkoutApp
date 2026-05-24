@@ -89,7 +89,20 @@ fun SetupScreen(
 
       Spacer(modifier = Modifier.height(16.dp))
 
-      Text("Exercises List (${config.exercises.size})", style = MaterialTheme.typography.titleMedium)
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Text("Exercises List (${config.exercises.size})", style = MaterialTheme.typography.titleMedium)
+        TextButton(
+          onClick = { viewModel.resetExercisesToDefault() }
+        ) {
+          Icon(Icons.Default.Refresh, contentDescription = "Reset to Default", modifier = Modifier.size(16.dp))
+          Spacer(modifier = Modifier.width(4.dp))
+          Text("Reset to Default", style = MaterialTheme.typography.labelLarge)
+        }
+      }
       Spacer(modifier = Modifier.height(8.dp))
 
       // Add exercise row

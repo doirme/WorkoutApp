@@ -75,7 +75,7 @@ fun ActiveWorkoutScreen(
             localTts.speak("Halfway!", TextToSpeech.QUEUE_FLUSH, null, null)
           }
           WorkoutEvent.PlayRest -> {
-            localTts.speak("Rest!", TextToSpeech.QUEUE_FLUSH, null, null)
+            localTts.speak("Stop! Rest!", TextToSpeech.QUEUE_FLUSH, null, null)
           }
           WorkoutEvent.PlayComplete -> {
             localTts.speak(

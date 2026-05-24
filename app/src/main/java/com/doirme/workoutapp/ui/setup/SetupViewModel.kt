@@ -64,4 +64,8 @@ class SetupViewModel(private val repository: WorkoutRepository) : ViewModel() {
     val updatedList = current.exercises.toMutableList().apply { set(index, newName.trim()) }
     repository.saveConfig(current.copy(exercises = updatedList))
   }
+
+  fun resetExercisesToDefault() {
+    repository.resetExercisesToDefault()
+  }
 }

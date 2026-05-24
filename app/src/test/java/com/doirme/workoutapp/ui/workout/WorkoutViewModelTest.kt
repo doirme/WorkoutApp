@@ -39,6 +39,8 @@ class WorkoutViewModelTest {
       savedSession = null
     }
 
+    override fun resetExercisesToDefault() {}
+
     // Helper for setup in tests
     fun setSavedSession(session: ActiveSession) {
       savedSession = session
@@ -197,6 +199,34 @@ class WorkoutViewModelTest {
     val nameEvents = collectedEvents.filterIsInstance<WorkoutEvent.PlayCountdownName>()
     assertEquals(1, nameEvents.size)
     assertEquals("Exercise 1", nameEvents[0].exerciseName)
+
+    // 3 seconds remaining should emit PlayCountdownNumber(3)
+    val numberEvents = collectedEvents.filterIsInstance<WorkoutEvent.PlayCountdownNumber>()
+    assertEquals(1, numberEvents.size)
+    assertEquals(3, numberEvents[0].count)
+
+    collectJob.cancel()
+  }
+
+  @Test
+  fun testCountdownEvents_emittedDuringWork() = runTest(testDispatcher) {
+    val config = WorkoutConfig(
+      prepSeconds = 0,
+      workSeconds = 10,
+      restSeconds = 5,
+      exercises = listOf("Exercise 1")
+    )
+    val repository = FakeWorkoutRepository(MutableStateFlow(config))
+    val viewModel = WorkoutViewModel(repository)
+
+    val collectedEvents = mutableListOf<WorkoutEvent>()
+    val collectJob = launch {
+      viewModel.events.collect { collectedEvents.add(it) }
+    }
+
+    // Run first 7 seconds, remaining goes 10 -> 9 -> 8 -> 7 -> 6 -> 5 -> 4 -> 3
+    testScheduler.advanceTimeBy(7000)
+    testScheduler.runCurrent()
 
     // 3 seconds remaining should emit PlayCountdownNumber(3)
     val numberEvents = collectedEvents.filterIsInstance<WorkoutEvent.PlayCountdownNumber>()

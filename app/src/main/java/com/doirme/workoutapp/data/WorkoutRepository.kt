@@ -23,6 +23,7 @@ interface WorkoutRepository {
   fun saveActiveSession(session: ActiveSession)
   fun loadActiveSession(): ActiveSession?
   fun clearActiveSession()
+  fun resetExercisesToDefault()
 }
 
 class SharedPreferencesWorkoutRepository(context: Context) : WorkoutRepository {
@@ -43,6 +44,11 @@ class SharedPreferencesWorkoutRepository(context: Context) : WorkoutRepository {
     "Planche sur la droite",
     "Planche sur la gauche"
   )
+
+  override fun resetExercisesToDefault() {
+    val current = config.value
+    saveConfig(current.copy(exercises = defaultExercises))
+  }
 
   private val _config = MutableStateFlow(loadConfig())
   override val config: StateFlow<WorkoutConfig> = _config

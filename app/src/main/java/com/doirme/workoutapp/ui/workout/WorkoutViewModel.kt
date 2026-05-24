@@ -196,8 +196,12 @@ class WorkoutViewModel(
     val state = _uiState.value
     val halfwayMark = state.totalPhaseDurationSeconds / 2
 
-    if (state.phase == WorkoutPhase.WORK && nextTime == halfwayMark) {
-      _events.tryEmit(WorkoutEvent.PlayHalfway)
+    if (state.phase == WorkoutPhase.WORK) {
+      if (nextTime == halfwayMark) {
+        _events.tryEmit(WorkoutEvent.PlayHalfway)
+      } else if (nextTime in 1..3) {
+        _events.tryEmit(WorkoutEvent.PlayCountdownNumber(nextTime))
+      }
     }
 
     if (state.phase == WorkoutPhase.PREPARATION || state.phase == WorkoutPhase.REST) {
