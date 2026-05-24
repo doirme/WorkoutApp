@@ -62,6 +62,14 @@ fun ActiveWorkoutScreen(
           is WorkoutEvent.AnnounceExercise -> {
             localTts.speak("Next exercise: ${event.name}", TextToSpeech.QUEUE_FLUSH, null, null)
           }
+          is WorkoutEvent.PlayCountdown -> {
+            val phrase = if (event.count == 3) {
+              "${event.exerciseName} starts in 3"
+            } else {
+              "${event.count}"
+            }
+            localTts.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, null)
+          }
           WorkoutEvent.PlayTop -> {
             localTts.speak("Top!", TextToSpeech.QUEUE_FLUSH, null, null)
           }
@@ -72,7 +80,12 @@ fun ActiveWorkoutScreen(
             localTts.speak("Rest!", TextToSpeech.QUEUE_FLUSH, null, null)
           }
           WorkoutEvent.PlayComplete -> {
-            localTts.speak("Workout complete! Well done!", TextToSpeech.QUEUE_FLUSH, null, null)
+            localTts.speak(
+              "Congratulations! You have completed your workout. You crushed it! Well done!",
+              TextToSpeech.QUEUE_FLUSH,
+              null,
+              null
+            )
           }
         }
       }
@@ -90,10 +103,11 @@ fun ActiveWorkoutScreen(
     AlertDialog(
       onDismissRequest = { showExitDialog = false },
       title = { Text("Quit Workout?") },
-      text = { Text("Are you sure you want to stop the workout and go back?") },
+      text = { Text("Are you sure you want to stop the workout? Your current progress will be saved so you can resume later.") },
       confirmButton = {
         TextButton(
           onClick = {
+            viewModel.saveCurrentSession() // Save progress before quitting!
             showExitDialog = false
             onExitWorkout()
           }
@@ -237,16 +251,28 @@ fun ActiveWorkoutScreen(
           )
         } else {
           Text(
-            text = "Workout Complete!",
-            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-            textAlign = TextAlign.Center
+            text = "🏆 CONGRATULATIONS! 🏆",
+            style = MaterialTheme.typography.headlineMedium.copy(
+              fontWeight = FontWeight.Black,
+              fontSize = 30.sp
+            ),
+            color = MaterialTheme.colorScheme.primary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(bottom = 8.dp)
+          )
+          Text(
+            text = "You Crushed Your HIIT Workout! 🎉💪🔥",
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 16.dp)
           )
           Spacer(modifier = Modifier.height(8.dp))
           Text(
-            text = "Awesome job! You did it.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.primary,
-            textAlign = TextAlign.Center
+            text = "Completed all 13 exercises successfully. Keep up the amazing work!",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 24.dp)
           )
         }
 

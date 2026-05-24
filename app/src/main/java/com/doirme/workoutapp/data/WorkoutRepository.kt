@@ -11,9 +11,18 @@ data class WorkoutConfig(
   val exercises: List<String>
 )
 
+data class ActiveSession(
+  val currentExerciseIndex: Int,
+  val phaseName: String,
+  val timeRemainingSeconds: Int
+)
+
 interface WorkoutRepository {
   val config: StateFlow<WorkoutConfig>
   fun saveConfig(newConfig: WorkoutConfig)
+  fun saveActiveSession(session: ActiveSession)
+  fun loadActiveSession(): ActiveSession?
+  fun clearActiveSession()
 }
 
 class SharedPreferencesWorkoutRepository(context: Context) : WorkoutRepository {
@@ -62,5 +71,33 @@ class SharedPreferencesWorkoutRepository(context: Context) : WorkoutRepository {
       apply()
     }
     _config.value = newConfig
+  }
+
+  override fun saveActiveSession(session: ActiveSession) {
+    sharedPreferences.edit().apply {
+      putInt("active_exercise_index", session.currentExerciseIndex)
+      putString("active_phase_name", session.phaseName)
+      putInt("active_time_remaining", session.timeRemainingSeconds)
+      putBoolean("has_active_session", true)
+      apply()
+    }
+  }
+
+  override fun loadActiveSession(): ActiveSession? {
+    if (!sharedPreferences.getBoolean("has_active_session", false)) return null
+    val index = sharedPreferences.getInt("active_exercise_index", 0)
+    val phase = sharedPreferences.getString("active_phase_name", "PREPARATION") ?: "PREPARATION"
+    val time = sharedPreferences.getInt("active_time_remaining", 10)
+    return ActiveSession(index, phase, time)
+  }
+
+  override fun clearActiveSession() {
+    sharedPreferences.edit().apply {
+      remove("active_exercise_index")
+      remove("active_phase_name")
+      remove("active_time_remaining")
+      putBoolean("has_active_session", false)
+      apply()
+    }
   }
 }

@@ -31,13 +31,14 @@ fun MainNavigation() {
           val setupViewModel: SetupViewModel = viewModel { SetupViewModel(repository) }
           SetupScreen(
             viewModel = setupViewModel,
-            onStartWorkout = { backStack.add(Workout) },
+            onStartWorkout = { resume -> backStack.add(Workout(resume)) },
             modifier = Modifier.fillMaxSize()
           )
         }
-        entry<Workout> {
-          // Re-create ViewModel every time we enter the workout screen
-          val workoutViewModel: WorkoutViewModel = viewModel(key = "workout_session") { WorkoutViewModel(repository) }
+        entry<Workout> { key ->
+          val workoutViewModel: WorkoutViewModel = viewModel(key = "workout_session") {
+            WorkoutViewModel(repository, resumeSession = key.resume)
+          }
           ActiveWorkoutScreen(
             viewModel = workoutViewModel,
             onExitWorkout = { backStack.removeLastOrNull() },

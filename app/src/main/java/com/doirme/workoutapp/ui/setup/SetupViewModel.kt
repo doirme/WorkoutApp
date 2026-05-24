@@ -8,6 +8,14 @@ import kotlinx.coroutines.flow.StateFlow
 class SetupViewModel(private val repository: WorkoutRepository) : ViewModel() {
   val config: StateFlow<WorkoutConfig> = repository.config
 
+  fun hasSavedSession(): Boolean {
+    return repository.loadActiveSession() != null
+  }
+
+  fun clearSavedSession() {
+    repository.clearActiveSession()
+  }
+
   fun updatePrepSeconds(seconds: Int) {
     val current = config.value
     repository.saveConfig(current.copy(prepSeconds = seconds.coerceIn(1, 300)))

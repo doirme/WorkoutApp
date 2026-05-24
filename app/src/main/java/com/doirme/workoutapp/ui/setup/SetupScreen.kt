@@ -16,13 +16,14 @@ import com.doirme.workoutapp.data.WorkoutConfig
 @Composable
 fun SetupScreen(
   viewModel: SetupViewModel,
-  onStartWorkout: () -> Unit,
+  onStartWorkout: (resume: Boolean) -> Unit,
   modifier: Modifier = Modifier
 ) {
   val config by viewModel.config.collectAsState()
   var newExerciseName by remember { mutableStateOf("") }
   var editingIndex by remember { mutableStateOf<Int?>(null) }
   var editingName by remember { mutableStateOf("") }
+  var showResumeDialog by remember { mutableStateOf(false) }
 
   Scaffold(
     topBar = {
@@ -36,7 +37,13 @@ fun SetupScreen(
     },
     floatingActionButton = {
       ExtendedFloatingActionButton(
-        onClick = onStartWorkout,
+        onClick = {
+          if (viewModel.hasSavedSession()) {
+            showResumeDialog = true
+          } else {
+            onStartWorkout(false)
+          }
+        },
         icon = { Icon(Icons.Default.PlayArrow, contentDescription = "Start") },
         text = { Text("Start Workout") },
         containerColor = MaterialTheme.colorScheme.primary,
@@ -167,6 +174,36 @@ fun SetupScreen(
       dismissButton = {
         TextButton(onClick = { editingIndex = null }) {
           Text("Cancel")
+        }
+      }
+    )
+  }
+
+  // Resume Workout dialog
+  if (showResumeDialog) {
+    AlertDialog(
+      onDismissRequest = { showResumeDialog = false },
+      title = { Text("Incomplete Session Found") },
+      text = { Text("Would you like to resume your previous workout session or start fresh from the beginning?") },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            showResumeDialog = false
+            onStartWorkout(true)
+          }
+        ) {
+          Text("Resume")
+        }
+      },
+      dismissButton = {
+        TextButton(
+          onClick = {
+            showResumeDialog = false
+            viewModel.clearSavedSession()
+            onStartWorkout(false)
+          }
+        ) {
+          Text("Start Fresh", color = MaterialTheme.colorScheme.error)
         }
       }
     )

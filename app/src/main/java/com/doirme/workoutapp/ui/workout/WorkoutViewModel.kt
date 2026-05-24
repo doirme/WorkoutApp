@@ -2,6 +2,7 @@ package com.doirme.workoutapp.ui.workout
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.doirme.workoutapp.data.ActiveSession
 import com.doirme.workoutapp.data.WorkoutConfig
 import com.doirme.workoutapp.data.WorkoutRepository
 import kotlinx.coroutines.Job
@@ -33,6 +34,7 @@ data class WorkoutUiState(
 
 sealed interface WorkoutEvent {
   data class AnnounceExercise(val name: String) : WorkoutEvent
+  data class PlayCountdown(val count: Int, val exerciseName: String) : WorkoutEvent
   data object PlayTop : WorkoutEvent
   data object PlayHalfway : WorkoutEvent
   data object PlayRest : WorkoutEvent
@@ -40,7 +42,8 @@ sealed interface WorkoutEvent {
 }
 
 class WorkoutViewModel(
-  private val repository: WorkoutRepository
+  private val repository: WorkoutRepository,
+  private val resumeSession: Boolean = false
 ) : ViewModel() {
 
   private val config: WorkoutConfig = repository.config.value
@@ -64,7 +67,33 @@ class WorkoutViewModel(
   private var timerJob: Job? = null
 
   init {
-    startWorkout()
+    val saved = if (resumeSession) repository.loadActiveSession() else null
+    if (saved != null) {
+      val phase = WorkoutPhase.valueOf(saved.phaseName)
+      val index = saved.currentExerciseIndex
+      val currentName = config.exercises.getOrNull(index) ?: ""
+      val nextName = config.exercises.getOrNull(index + 1)
+      val totalSecs = when (phase) {
+        WorkoutPhase.PREPARATION -> config.prepSeconds
+        WorkoutPhase.WORK -> config.workSeconds
+        WorkoutPhase.REST -> config.restSeconds
+        WorkoutPhase.COMPLETED -> 0
+      }
+
+      _uiState.value = WorkoutUiState(
+        phase = phase,
+        currentExerciseIndex = index,
+        currentExerciseName = currentName,
+        nextExerciseName = nextName,
+        timeRemainingSeconds = saved.timeRemainingSeconds,
+        totalPhaseDurationSeconds = totalSecs,
+        isPaused = false
+      )
+      resumeWorkout(saved)
+    } else {
+      repository.clearActiveSession()
+      startWorkout()
+    }
   }
 
   private fun startWorkout() {
@@ -87,7 +116,6 @@ class WorkoutViewModel(
       // Loop through all exercises
       val exercises = config.exercises
       for (index in exercises.indices) {
-        // Update current and next exercise
         val currentName = exercises[index]
         val nextName = exercises.getOrNull(index + 1)
 
@@ -101,7 +129,6 @@ class WorkoutViewModel(
           totalPhaseDurationSeconds = config.workSeconds
         )
 
-        // At start of work phase, trigger "Top!" signal
         _events.tryEmit(WorkoutEvent.PlayTop)
         runCountdown()
 
@@ -113,7 +140,6 @@ class WorkoutViewModel(
             totalPhaseDurationSeconds = config.restSeconds
           )
 
-          // Play Rest signal and announce the next exercise
           _events.tryEmit(WorkoutEvent.PlayRest)
           nextName?.let {
             _events.tryEmit(WorkoutEvent.AnnounceExercise(it))
@@ -122,13 +148,80 @@ class WorkoutViewModel(
         }
       }
 
-      // 4. Completed Phase
-      _uiState.value = _uiState.value.copy(
-        phase = WorkoutPhase.COMPLETED,
-        timeRemainingSeconds = 0,
-        totalPhaseDurationSeconds = 0
-      )
-      _events.tryEmit(WorkoutEvent.PlayComplete)
+      completeWorkout()
+    }
+  }
+
+  private fun resumeWorkout(saved: ActiveSession) {
+    timerJob?.cancel()
+    timerJob = viewModelScope.launch {
+      val startPhase = WorkoutPhase.valueOf(saved.phaseName)
+      val startIndex = saved.currentExerciseIndex
+      val exercises = config.exercises
+
+      if (startPhase == WorkoutPhase.PREPARATION) {
+        _uiState.value.currentExerciseName.let {
+          _events.tryEmit(WorkoutEvent.AnnounceExercise(it))
+        }
+        runCountdown()
+        startExercise(0)
+        return@launch
+      }
+
+      for (index in startIndex until exercises.size) {
+        val currentName = exercises[index]
+        val nextName = exercises.getOrNull(index + 1)
+
+        if (index == startIndex && startPhase == WorkoutPhase.WORK) {
+          _uiState.value = _uiState.value.copy(
+            phase = WorkoutPhase.WORK,
+            currentExerciseIndex = index,
+            currentExerciseName = currentName,
+            nextExerciseName = nextName
+          )
+          runCountdown()
+        } else {
+          _uiState.value = _uiState.value.copy(
+            phase = WorkoutPhase.WORK,
+            currentExerciseIndex = index,
+            currentExerciseName = currentName,
+            nextExerciseName = nextName,
+            timeRemainingSeconds = config.workSeconds,
+            totalPhaseDurationSeconds = config.workSeconds
+          )
+          _events.tryEmit(WorkoutEvent.PlayTop)
+          runCountdown()
+        }
+
+        if (index < exercises.lastIndex && config.restSeconds > 0) {
+          if (index == startIndex && startPhase == WorkoutPhase.REST) {
+            _uiState.value = _uiState.value.copy(
+              phase = WorkoutPhase.REST,
+              currentExerciseIndex = index,
+              nextExerciseName = nextName
+            )
+            nextName?.let {
+              _events.tryEmit(WorkoutEvent.AnnounceExercise(it))
+            }
+            runCountdown()
+          } else {
+            _uiState.value = _uiState.value.copy(
+              phase = WorkoutPhase.REST,
+              currentExerciseIndex = index,
+              nextExerciseName = nextName,
+              timeRemainingSeconds = config.restSeconds,
+              totalPhaseDurationSeconds = config.restSeconds
+            )
+            _events.tryEmit(WorkoutEvent.PlayRest)
+            nextName?.let {
+              _events.tryEmit(WorkoutEvent.AnnounceExercise(it))
+            }
+            runCountdown()
+          }
+        }
+      }
+
+      completeWorkout()
     }
   }
 
@@ -142,9 +235,18 @@ class WorkoutViewModel(
         val nextTime = _uiState.value.timeRemainingSeconds - 1
         _uiState.value = _uiState.value.copy(timeRemainingSeconds = nextTime)
 
-        // Signal halfway during work phase
-        if (_uiState.value.phase == WorkoutPhase.WORK && nextTime == halfwayMark) {
+        val state = _uiState.value
+        if (state.phase == WorkoutPhase.WORK && nextTime == halfwayMark) {
           _events.tryEmit(WorkoutEvent.PlayHalfway)
+        }
+
+        if ((state.phase == WorkoutPhase.PREPARATION || state.phase == WorkoutPhase.REST) && nextTime in 1..3) {
+          val upcomingExerciseName = if (state.phase == WorkoutPhase.PREPARATION) {
+            state.currentExerciseName
+          } else {
+            state.nextExerciseName ?: ""
+          }
+          _events.tryEmit(WorkoutEvent.PlayCountdown(nextTime, upcomingExerciseName))
         }
       }
     }
@@ -162,11 +264,9 @@ class WorkoutViewModel(
 
       when (state.phase) {
         WorkoutPhase.PREPARATION -> {
-          // Skip prep -> Start work of first exercise
           startExercise(0)
         }
         WorkoutPhase.WORK -> {
-          // Skip work -> Start rest (or next exercise if rest is 0)
           if (state.currentExerciseIndex < exercises.lastIndex) {
             if (config.restSeconds > 0) {
               startRest(state.currentExerciseIndex)
@@ -178,7 +278,6 @@ class WorkoutViewModel(
           }
         }
         WorkoutPhase.REST -> {
-          // Skip rest -> Start next exercise
           startExercise(state.currentExerciseIndex + 1)
         }
         WorkoutPhase.COMPLETED -> {}
@@ -191,9 +290,6 @@ class WorkoutViewModel(
     timerJob = viewModelScope.launch {
       val exercises = config.exercises
       if (index in exercises.indices) {
-        val currentName = exercises[index]
-        val nextName = exercises.getOrNull(index + 1)
-
         for (i in index until exercises.size) {
           val activeName = exercises[i]
           val followingName = exercises.getOrNull(i + 1)
@@ -252,7 +348,27 @@ class WorkoutViewModel(
       totalPhaseDurationSeconds = 0,
       isPaused = false
     )
+    repository.clearActiveSession()
     _events.tryEmit(WorkoutEvent.PlayComplete)
+  }
+
+  fun saveCurrentSession() {
+    val state = _uiState.value
+    if (state.phase == WorkoutPhase.COMPLETED) {
+      repository.clearActiveSession()
+    } else {
+      repository.saveActiveSession(
+        ActiveSession(
+          currentExerciseIndex = state.currentExerciseIndex,
+          phaseName = state.phase.name,
+          timeRemainingSeconds = state.timeRemainingSeconds
+        )
+      )
+    }
+  }
+
+  fun clearSavedSession() {
+    repository.clearActiveSession()
   }
 
   fun restart() {
@@ -265,6 +381,7 @@ class WorkoutViewModel(
       totalPhaseDurationSeconds = config.prepSeconds,
       isPaused = false
     )
+    repository.clearActiveSession()
     startWorkout()
   }
 
