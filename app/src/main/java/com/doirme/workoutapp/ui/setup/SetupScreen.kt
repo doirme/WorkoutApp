@@ -44,11 +44,24 @@ fun SetupScreen(
   // Listen to lifecycle state to refresh the completed dates set when navigating back to SetupScreen
   val lifecycleOwner = LocalLifecycleOwner.current
   val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
+  
   val completedDates = remember(lifecycleState) {
     if (lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) {
       viewModel.getCompletedWorkoutDates()
     } else {
       emptySet()
+    }
+  }
+
+  // Manage saved templates map state
+  var savedTemplatesMap by remember { mutableStateOf(emptyMap<String, List<String>>()) }
+  fun refreshTemplates() {
+    savedTemplatesMap = viewModel.getNamedExerciseLists()
+  }
+
+  LaunchedEffect(lifecycleState) {
+    if (lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) {
+      refreshTemplates()
     }
   }
 
@@ -87,8 +100,8 @@ fun SetupScreen(
       verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
       item {
-        // Timing Controls Card (Collapsible)
-        var expanded by remember { mutableStateOf(true) }
+        // Timing Controls Card (Collapsible, Collapsed by default)
+        var expanded by remember { mutableStateOf(false) }
         Card(
           modifier = Modifier.fillMaxWidth(),
           colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
@@ -139,8 +152,26 @@ fun SetupScreen(
       }
 
       item {
-        // Collapsible Motivational Calendar History
+        // Collapsible Motivational Calendar History (Collapsed by default)
         CalendarCard(completedDates = completedDates)
+      }
+
+      item {
+        // Collapsible Saved Workout Templates (Collapsed by default)
+        TemplatesCard(
+          savedTemplates = savedTemplatesMap,
+          onSaveTemplate = { name ->
+            viewModel.saveCurrentListAs(name)
+            refreshTemplates()
+          },
+          onLoadTemplate = { name ->
+            viewModel.loadNamedList(name)
+          },
+          onDeleteTemplate = { name ->
+            viewModel.deleteNamedList(name)
+            refreshTemplates()
+          }
+        )
       }
 
       item {
@@ -363,7 +394,7 @@ fun CalendarCard(
   var calendar by remember { mutableStateOf(Calendar.getInstance()) }
   val year = calendar.get(Calendar.YEAR)
   val month = calendar.get(Calendar.MONTH)
-  var expanded by remember { mutableStateOf(true) }
+  var expanded by remember { mutableStateOf(false) } // Collapsed by default!
 
   val todayString = remember {
     java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
@@ -555,6 +586,140 @@ fun CalendarCard(
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun TemplatesCard(
+  savedTemplates: Map<String, List<String>>,
+  onSaveTemplate: (String) -> Unit,
+  onLoadTemplate: (String) -> Unit,
+  onDeleteTemplate: (String) -> Unit,
+  modifier: Modifier = Modifier
+) {
+  var expanded by remember { mutableStateOf(false) } // Collapsed by default!
+  var newTemplateName by remember { mutableStateOf("") }
+
+  Card(
+    modifier = modifier.fillMaxWidth(),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+  ) {
+    Column(modifier = Modifier.padding(16.dp)) {
+      // Header
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .clickable { expanded = !expanded },
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Text("Saved Workout Templates", style = MaterialTheme.typography.titleMedium)
+        Icon(
+          imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+          contentDescription = if (expanded) "Collapse" else "Expand"
+        )
+      }
+
+      AnimatedVisibility(
+        visible = expanded,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut()
+      ) {
+        Column {
+          Spacer(modifier = Modifier.height(12.dp))
+
+          // Save current list row
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            OutlinedTextField(
+              value = newTemplateName,
+              onValueChange = { newTemplateName = it },
+              label = { Text("Save current list as...") },
+              modifier = Modifier.weight(1f),
+              singleLine = true
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            IconButton(
+              onClick = {
+                if (newTemplateName.isNotBlank()) {
+                  onSaveTemplate(newTemplateName)
+                  newTemplateName = ""
+                }
+              },
+              colors = IconButtonDefaults.iconButtonColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+              )
+            ) {
+              Icon(Icons.Default.Done, contentDescription = "Save Template")
+            }
+          }
+
+          Spacer(modifier = Modifier.height(12.dp))
+
+          // Saved templates list
+          if (savedTemplates.isEmpty()) {
+            Text(
+              text = "No saved templates yet.",
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+              modifier = Modifier.padding(vertical = 8.dp)
+            )
+          } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              savedTemplates.forEach { (name, list) ->
+                Card(
+                  modifier = Modifier.fillMaxWidth(),
+                  colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                  ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(
+                        text = name,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold)
+                      )
+                      Text(
+                        text = "${list.size} exercises",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                      )
+                    }
+                    Row {
+                      IconButton(
+                        onClick = { onLoadTemplate(name) }
+                      ) {
+                        Icon(
+                          imageVector = Icons.Default.PlayArrow,
+                          contentDescription = "Load Template",
+                          tint = MaterialTheme.colorScheme.primary
+                        )
+                      }
+                      IconButton(
+                        onClick = { onDeleteTemplate(name) }
+                      ) {
+                        Icon(
+                          imageVector = Icons.Default.Delete,
+                          contentDescription = "Delete Template",
+                          tint = MaterialTheme.colorScheme.error
+                        )
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

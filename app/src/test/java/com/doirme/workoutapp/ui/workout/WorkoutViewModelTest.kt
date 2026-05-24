@@ -51,6 +51,20 @@ class WorkoutViewModelTest {
       return completedDates
     }
 
+    private val namedLists = mutableMapOf<String, List<String>>()
+
+    override fun saveNamedExerciseList(name: String, exercises: List<String>) {
+      namedLists[name] = exercises
+    }
+
+    override fun getNamedExerciseLists(): Map<String, List<String>> {
+      return namedLists
+    }
+
+    override fun deleteNamedExerciseList(name: String) {
+      namedLists.remove(name)
+    }
+
     // Helper for setup in tests
     fun setSavedSession(session: ActiveSession) {
       savedSession = session
