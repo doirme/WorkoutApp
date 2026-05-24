@@ -75,9 +75,9 @@ You can deploy the app to an emulator or physical device using either the Androi
    & C:\Users\axelc\AppData\AndroidCLI\android.exe emulator start <emulator-name>
    ```
 3. **Run/Install the Application:**
-   Once an emulator is active or a physical device is connected via USB with Developer Mode (USB Debugging) enabled:
+   Once an emulator is active or a physical device is connected via USB with Developer Mode (USB Debugging) enabled, specify the path to the built APK:
    ```powershell
-   & C:\Users\axelc\AppData\AndroidCLI\android.exe run
+   & C:\Users\axelc\AppData\AndroidCLI\android.exe run --apks app\build\outputs\apk\debug\app-debug.apk
    ```
 
 ### Using Android Studio:
