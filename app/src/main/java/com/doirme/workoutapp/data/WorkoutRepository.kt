@@ -1,0 +1,66 @@
+package com.doirme.workoutapp.data
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+data class WorkoutConfig(
+  val prepSeconds: Int,
+  val workSeconds: Int,
+  val restSeconds: Int,
+  val exercises: List<String>
+)
+
+interface WorkoutRepository {
+  val config: StateFlow<WorkoutConfig>
+  fun saveConfig(newConfig: WorkoutConfig)
+}
+
+class SharedPreferencesWorkoutRepository(context: Context) : WorkoutRepository {
+  private val sharedPreferences = context.getSharedPreferences("workout_preferences", Context.MODE_PRIVATE)
+
+  private val defaultExercises = listOf(
+    "Jumping Jacks",
+    "Chaise / Chair",
+    "Pompes / Push ups",
+    "Crunch abdo",
+    "Steps sur chaise",
+    "Squats",
+    "Triceps: dips sur chaise",
+    "Planche",
+    "Lever de genoux",
+    "Fente",
+    "Pompe et rotation",
+    "Planche sur la droite",
+    "Planche sur la gauche"
+  )
+
+  private val _config = MutableStateFlow(loadConfig())
+  override val config: StateFlow<WorkoutConfig> = _config
+
+  private fun loadConfig(): WorkoutConfig {
+    val prep = sharedPreferences.getInt("prep_seconds", 10)
+    val work = sharedPreferences.getInt("work_seconds", 30)
+    val rest = sharedPreferences.getInt("rest_seconds", 10)
+    val exerciseString = sharedPreferences.getString("exercises_list", null)
+
+    val exercises = if (exerciseString != null) {
+      if (exerciseString.isEmpty()) emptyList() else exerciseString.split("|||")
+    } else {
+      defaultExercises
+    }
+
+    return WorkoutConfig(prep, work, rest, exercises)
+  }
+
+  override fun saveConfig(newConfig: WorkoutConfig) {
+    sharedPreferences.edit().apply {
+      putInt("prep_seconds", newConfig.prepSeconds)
+      putInt("work_seconds", newConfig.workSeconds)
+      putInt("rest_seconds", newConfig.restSeconds)
+      putString("exercises_list", newConfig.exercises.joinToString("|||"))
+      apply()
+    }
+    _config.value = newConfig
+  }
+}

@@ -1,26 +1,48 @@
 package com.doirme.workoutapp
 
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
-import com.doirme.workoutapp.ui.main.MainScreen
+import com.doirme.workoutapp.data.SharedPreferencesWorkoutRepository
+import com.doirme.workoutapp.ui.setup.SetupScreen
+import com.doirme.workoutapp.ui.setup.SetupViewModel
+import com.doirme.workoutapp.ui.workout.ActiveWorkoutScreen
+import com.doirme.workoutapp.ui.workout.WorkoutViewModel
 
 @Composable
 fun MainNavigation() {
-  val backStack = rememberNavBackStack(Main)
+  val context = LocalContext.current.applicationContext
+  val repository = remember { SharedPreferencesWorkoutRepository(context) }
+
+  val backStack = rememberNavBackStack(Setup)
 
   NavDisplay(
     backStack = backStack,
     onBack = { backStack.removeLastOrNull() },
     entryProvider =
       entryProvider {
-        entry<Main> {
-          MainScreen(onItemClick = { navKey -> backStack.add(navKey) }, modifier = Modifier.safeDrawingPadding().padding(16.dp))
+        entry<Setup> {
+          val setupViewModel: SetupViewModel = viewModel { SetupViewModel(repository) }
+          SetupScreen(
+            viewModel = setupViewModel,
+            onStartWorkout = { backStack.add(Workout) },
+            modifier = Modifier.fillMaxSize()
+          )
+        }
+        entry<Workout> {
+          // Re-create ViewModel every time we enter the workout screen
+          val workoutViewModel: WorkoutViewModel = viewModel(key = "workout_session") { WorkoutViewModel(repository) }
+          ActiveWorkoutScreen(
+            viewModel = workoutViewModel,
+            onExitWorkout = { backStack.removeLastOrNull() },
+            modifier = Modifier.fillMaxSize()
+          )
         }
       },
   )
