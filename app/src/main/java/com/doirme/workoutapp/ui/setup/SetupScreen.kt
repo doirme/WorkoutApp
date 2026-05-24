@@ -1,6 +1,13 @@
 package com.doirme.workoutapp.ui.setup
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -80,38 +87,59 @@ fun SetupScreen(
       verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
       item {
-        // Timing Controls Card
+        // Timing Controls Card (Collapsible)
+        var expanded by remember { mutableStateOf(true) }
         Card(
           modifier = Modifier.fillMaxWidth(),
           colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
         ) {
           Column(modifier = Modifier.padding(16.dp)) {
-            Text("Timings (Seconds)", style = MaterialTheme.typography.titleMedium)
-            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded },
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Text("Timings (Seconds)", style = MaterialTheme.typography.titleMedium)
+              Icon(
+                imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                contentDescription = if (expanded) "Collapse" else "Expand"
+              )
+            }
 
-            TimingRow(
-              label = "Preparation",
-              value = config.prepSeconds,
-              onValueChange = { viewModel.updatePrepSeconds(it) }
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            TimingRow(
-              label = "Work duration",
-              value = config.workSeconds,
-              onValueChange = { viewModel.updateWorkSeconds(it) }
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            TimingRow(
-              label = "Rest duration",
-              value = config.restSeconds,
-              onValueChange = { viewModel.updateRestSeconds(it) }
-            )
+            AnimatedVisibility(
+              visible = expanded,
+              enter = expandVertically() + fadeIn(),
+              exit = shrinkVertically() + fadeOut()
+            ) {
+              Column {
+                Spacer(modifier = Modifier.height(12.dp))
+                TimingRow(
+                  label = "Preparation",
+                  value = config.prepSeconds,
+                  onValueChange = { viewModel.updatePrepSeconds(it) }
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                TimingRow(
+                  label = "Work duration",
+                  value = config.workSeconds,
+                  onValueChange = { viewModel.updateWorkSeconds(it) }
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                TimingRow(
+                  label = "Rest duration",
+                  value = config.restSeconds,
+                  onValueChange = { viewModel.updateRestSeconds(it) }
+                )
+              }
+            }
           }
         }
       }
 
       item {
-        // Motivational Calendar History
+        // Collapsible Motivational Calendar History
         CalendarCard(completedDates = completedDates)
       }
 
@@ -335,6 +363,11 @@ fun CalendarCard(
   var calendar by remember { mutableStateOf(Calendar.getInstance()) }
   val year = calendar.get(Calendar.YEAR)
   val month = calendar.get(Calendar.MONTH)
+  var expanded by remember { mutableStateOf(true) }
+
+  val todayString = remember {
+    java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+  }
 
   val monthName = remember(month) {
     Calendar.getInstance().apply { set(Calendar.MONTH, month) }
@@ -352,124 +385,178 @@ fun CalendarCard(
     Column(modifier = Modifier.padding(16.dp)) {
       // Month navigation header
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .clickable { expanded = !expanded },
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
         Text("Workout History", style = MaterialTheme.typography.titleMedium)
         Row(verticalAlignment = Alignment.CenterVertically) {
-          IconButton(
-            onClick = {
-              val newCal = calendar.clone() as Calendar
-              newCal.add(Calendar.MONTH, -1)
-              calendar = newCal
-            }
-          ) {
-            Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "Previous Month")
-          }
-          Text(
-            text = "$monthName $year",
-            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-            modifier = Modifier.padding(horizontal = 8.dp)
-          )
-          IconButton(
-            onClick = {
-              val newCal = calendar.clone() as Calendar
-              newCal.add(Calendar.MONTH, 1)
-              calendar = newCal
-            }
-          ) {
-            Icon(Icons.Default.KeyboardArrowRight, contentDescription = "Next Month")
-          }
-        }
-      }
-
-      Spacer(modifier = Modifier.height(8.dp))
-
-      // Day names header row
-      val dayNames = listOf("M", "T", "W", "T", "F", "S", "S")
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
-      ) {
-        dayNames.forEach { name ->
-          Text(
-            text = name,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-            textAlign = TextAlign.Center,
-            modifier = Modifier.weight(1f),
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-          )
-        }
-      }
-
-      Spacer(modifier = Modifier.height(4.dp))
-
-      // Days grid
-      val rows = daysInMonth.chunked(7)
-      rows.forEach { week ->
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-          week.forEach { day ->
-            val hasCompleted = completedDates.contains(day.dateString)
-            Box(
-              contentAlignment = Alignment.Center,
-              modifier = Modifier
-                .weight(1f)
-                .aspectRatio(1f)
-                .padding(2.dp)
+          if (expanded) {
+            IconButton(
+              onClick = {
+                val newCal = calendar.clone() as Calendar
+                newCal.add(Calendar.MONTH, -1)
+                calendar = newCal
+              }
             ) {
-              if (hasCompleted) {
-                Surface(
-                  shape = androidx.compose.foundation.shape.CircleShape,
-                  color = Color(0xFF4CAF50),
-                  modifier = Modifier.fillMaxSize()
+              Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "Previous Month")
+            }
+            Text(
+              text = "$monthName $year",
+              style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+              modifier = Modifier.padding(horizontal = 8.dp)
+            )
+            IconButton(
+              onClick = {
+                val newCal = calendar.clone() as Calendar
+                newCal.add(Calendar.MONTH, 1)
+                calendar = newCal
+              }
+            ) {
+              Icon(Icons.Default.KeyboardArrowRight, contentDescription = "Next Month")
+            }
+          }
+          Icon(
+            imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+            contentDescription = if (expanded) "Collapse" else "Expand",
+            modifier = Modifier.padding(start = 8.dp)
+          )
+        }
+      }
+
+      AnimatedVisibility(
+        visible = expanded,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut()
+      ) {
+        Column {
+          Spacer(modifier = Modifier.height(8.dp))
+
+          // Day names header row
+          val dayNames = listOf("M", "T", "W", "T", "F", "S", "S")
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+          ) {
+            dayNames.forEach { name ->
+              Text(
+                text = name,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+              )
+            }
+          }
+
+          Spacer(modifier = Modifier.height(4.dp))
+
+          // Days grid
+          val rows = daysInMonth.chunked(7)
+          rows.forEach { week ->
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+              week.forEach { day ->
+                val hasCompleted = completedDates.contains(day.dateString)
+                val isToday = day.dateString == todayString
+                Box(
+                  contentAlignment = Alignment.Center,
+                  modifier = Modifier
+                    .weight(1f)
+                    .aspectRatio(1f)
+                    .padding(2.dp)
                 ) {
-                  Box(contentAlignment = Alignment.Center) {
+                  if (hasCompleted) {
+                    Surface(
+                      shape = androidx.compose.foundation.shape.CircleShape,
+                      color = Color(0xFF4CAF50),
+                      border = if (isToday) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+                      modifier = Modifier.fillMaxSize()
+                    ) {
+                      Box(contentAlignment = Alignment.Center) {
+                        Text(
+                          text = "${day.dayOfMonth}",
+                          style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                          color = Color.White
+                        )
+                      }
+                    }
+                  } else if (isToday) {
+                    Surface(
+                      shape = androidx.compose.foundation.shape.CircleShape,
+                      color = Color.Transparent,
+                      border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+                      modifier = Modifier.fillMaxSize()
+                    ) {
+                      Box(contentAlignment = Alignment.Center) {
+                        Text(
+                          text = "${day.dayOfMonth}",
+                          style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                          color = MaterialTheme.colorScheme.primary
+                        )
+                      }
+                    }
+                  } else {
+                    val textColor = if (day.isCurrentMonth) {
+                      MaterialTheme.colorScheme.onSurface
+                    } else {
+                      MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+                    }
                     Text(
                       text = "${day.dayOfMonth}",
-                      style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                      color = Color.White
+                      style = MaterialTheme.typography.bodyMedium,
+                      color = textColor
                     )
                   }
                 }
-              } else {
-                val textColor = if (day.isCurrentMonth) {
-                  MaterialTheme.colorScheme.onSurface
-                } else {
-                  MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-                }
-                Text(
-                  text = "${day.dayOfMonth}",
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = textColor
-                )
               }
             }
           }
-        }
-      }
 
-      // Small Legend
-      Spacer(modifier = Modifier.height(12.dp))
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-        modifier = Modifier.fillMaxWidth()
-      ) {
-        Box(
-          modifier = Modifier
-            .size(8.dp)
-            .background(Color(0xFF4CAF50), shape = androidx.compose.foundation.shape.CircleShape)
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-          text = "🏆 Workout Completed",
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+          // Small Legend
+          Spacer(modifier = Modifier.height(12.dp))
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.fillMaxWidth()
+          ) {
+            Box(
+              modifier = Modifier
+                .size(8.dp)
+                .background(Color(0xFF4CAF50), shape = androidx.compose.foundation.shape.CircleShape)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+              text = "🏆 Workout Completed",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.width(16.dp))
+            Box(
+              modifier = Modifier
+                .size(8.dp)
+                .background(Color.Transparent, shape = androidx.compose.foundation.shape.CircleShape)
+                .align(Alignment.CenterVertically)
+            ) {
+              Surface(
+                shape = androidx.compose.foundation.shape.CircleShape,
+                color = Color.Transparent,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                modifier = Modifier.fillMaxSize()
+              ) {}
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+              text = "Today",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+          }
+        }
       }
     }
   }
