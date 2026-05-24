@@ -10,9 +10,15 @@ This guide explains how to compile, test, run, and verify the HIIT Workout featu
 
 ---
 
-## 1. Environment Setup
+## 1. Environment Setup & Working Directory
 
-Since Java is not in your global system `PATH`, you must set `JAVA_HOME` and update `Path` in your terminal session before compiling or running Gradle commands:
+First, open your terminal (PowerShell or CMD) and navigate to the project root directory where the `gradlew.bat` script is located:
+
+```powershell
+cd C:\Users\axelc\.gemini\antigravity\worktrees\WorkoutApp\init-android-workout-repo
+```
+
+Then, since Java is not in your global system `PATH`, you must set `JAVA_HOME` and update the session `Path` in your terminal before compiling or running Gradle commands:
 
 ### In PowerShell:
 ```powershell
