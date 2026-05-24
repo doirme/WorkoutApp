@@ -62,13 +62,11 @@ fun ActiveWorkoutScreen(
           is WorkoutEvent.AnnounceExercise -> {
             localTts.speak("Next exercise: ${event.name}", TextToSpeech.QUEUE_FLUSH, null, null)
           }
-          is WorkoutEvent.PlayCountdown -> {
-            val phrase = if (event.count == 3) {
-              "${event.exerciseName} starts in 3"
-            } else {
-              "${event.count}"
-            }
-            localTts.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, null)
+          is WorkoutEvent.PlayCountdownName -> {
+            localTts.speak("${event.exerciseName} starts in", TextToSpeech.QUEUE_FLUSH, null, null)
+          }
+          is WorkoutEvent.PlayCountdownNumber -> {
+            localTts.speak("${event.count}", TextToSpeech.QUEUE_FLUSH, null, null)
           }
           WorkoutEvent.PlayTop -> {
             localTts.speak("Top!", TextToSpeech.QUEUE_FLUSH, null, null)

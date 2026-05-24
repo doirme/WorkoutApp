@@ -34,7 +34,8 @@ data class WorkoutUiState(
 
 sealed interface WorkoutEvent {
   data class AnnounceExercise(val name: String) : WorkoutEvent
-  data class PlayCountdown(val count: Int, val exerciseName: String) : WorkoutEvent
+  data class PlayCountdownName(val exerciseName: String) : WorkoutEvent
+  data class PlayCountdownNumber(val count: Int) : WorkoutEvent
   data object PlayTop : WorkoutEvent
   data object PlayHalfway : WorkoutEvent
   data object PlayRest : WorkoutEvent
@@ -89,7 +90,13 @@ class WorkoutViewModel(
         totalPhaseDurationSeconds = totalSecs,
         isPaused = false
       )
-      resumeWorkout(saved)
+      // Play initial announcements for resumed state if applicable
+      if (phase == WorkoutPhase.PREPARATION) {
+        _events.tryEmit(WorkoutEvent.AnnounceExercise(currentName))
+      } else if (phase == WorkoutPhase.REST) {
+        nextName?.let { _events.tryEmit(WorkoutEvent.AnnounceExercise(it)) }
+      }
+      startTimerLoop()
     } else {
       repository.clearActiveSession()
       startWorkout()
@@ -97,251 +104,65 @@ class WorkoutViewModel(
   }
 
   private fun startWorkout() {
-    timerJob?.cancel()
-    timerJob = viewModelScope.launch {
-      // 1. Preparation Phase (Initial Countdown)
-      if (config.prepSeconds > 0) {
-        _uiState.value = _uiState.value.copy(
-          phase = WorkoutPhase.PREPARATION,
-          timeRemainingSeconds = config.prepSeconds,
-          totalPhaseDurationSeconds = config.prepSeconds
-        )
-        // Announce the first exercise during prep
-        _uiState.value.currentExerciseName.let {
-          _events.tryEmit(WorkoutEvent.AnnounceExercise(it))
-        }
-        runCountdown()
-      }
+    if (config.prepSeconds > 0) {
+      enterPrepPhase()
+    } else {
+      enterWorkPhase(0)
+    }
+    startTimerLoop()
+  }
 
-      // Loop through all exercises
-      val exercises = config.exercises
-      for (index in exercises.indices) {
-        val currentName = exercises[index]
-        val nextName = exercises.getOrNull(index + 1)
-
-        // 2. Work Phase
-        _uiState.value = _uiState.value.copy(
-          phase = WorkoutPhase.WORK,
-          currentExerciseIndex = index,
-          currentExerciseName = currentName,
-          nextExerciseName = nextName,
-          timeRemainingSeconds = config.workSeconds,
-          totalPhaseDurationSeconds = config.workSeconds
-        )
-
-        _events.tryEmit(WorkoutEvent.PlayTop)
-        runCountdown()
-
-        // 3. Rest Phase (if not the last exercise)
-        if (index < exercises.lastIndex && config.restSeconds > 0) {
-          _uiState.value = _uiState.value.copy(
-            phase = WorkoutPhase.REST,
-            timeRemainingSeconds = config.restSeconds,
-            totalPhaseDurationSeconds = config.restSeconds
-          )
-
-          _events.tryEmit(WorkoutEvent.PlayRest)
-          nextName?.let {
-            _events.tryEmit(WorkoutEvent.AnnounceExercise(it))
-          }
-          runCountdown()
-        }
-      }
-
-      completeWorkout()
+  private fun enterPrepPhase() {
+    _uiState.value = _uiState.value.copy(
+      phase = WorkoutPhase.PREPARATION,
+      currentExerciseIndex = 0,
+      currentExerciseName = config.exercises.firstOrNull() ?: "",
+      nextExerciseName = config.exercises.getOrNull(1),
+      timeRemainingSeconds = config.prepSeconds,
+      totalPhaseDurationSeconds = config.prepSeconds,
+      isPaused = false
+    )
+    _uiState.value.currentExerciseName.let {
+      _events.tryEmit(WorkoutEvent.AnnounceExercise(it))
     }
   }
 
-  private fun resumeWorkout(saved: ActiveSession) {
-    timerJob?.cancel()
-    timerJob = viewModelScope.launch {
-      val startPhase = WorkoutPhase.valueOf(saved.phaseName)
-      val startIndex = saved.currentExerciseIndex
-      val exercises = config.exercises
-
-      if (startPhase == WorkoutPhase.PREPARATION) {
-        _uiState.value.currentExerciseName.let {
-          _events.tryEmit(WorkoutEvent.AnnounceExercise(it))
-        }
-        runCountdown()
-        startExercise(0)
-        return@launch
-      }
-
-      for (index in startIndex until exercises.size) {
-        val currentName = exercises[index]
-        val nextName = exercises.getOrNull(index + 1)
-
-        if (index == startIndex && startPhase == WorkoutPhase.WORK) {
-          _uiState.value = _uiState.value.copy(
-            phase = WorkoutPhase.WORK,
-            currentExerciseIndex = index,
-            currentExerciseName = currentName,
-            nextExerciseName = nextName
-          )
-          runCountdown()
-        } else {
-          _uiState.value = _uiState.value.copy(
-            phase = WorkoutPhase.WORK,
-            currentExerciseIndex = index,
-            currentExerciseName = currentName,
-            nextExerciseName = nextName,
-            timeRemainingSeconds = config.workSeconds,
-            totalPhaseDurationSeconds = config.workSeconds
-          )
-          _events.tryEmit(WorkoutEvent.PlayTop)
-          runCountdown()
-        }
-
-        if (index < exercises.lastIndex && config.restSeconds > 0) {
-          if (index == startIndex && startPhase == WorkoutPhase.REST) {
-            _uiState.value = _uiState.value.copy(
-              phase = WorkoutPhase.REST,
-              currentExerciseIndex = index,
-              nextExerciseName = nextName
-            )
-            nextName?.let {
-              _events.tryEmit(WorkoutEvent.AnnounceExercise(it))
-            }
-            runCountdown()
-          } else {
-            _uiState.value = _uiState.value.copy(
-              phase = WorkoutPhase.REST,
-              currentExerciseIndex = index,
-              nextExerciseName = nextName,
-              timeRemainingSeconds = config.restSeconds,
-              totalPhaseDurationSeconds = config.restSeconds
-            )
-            _events.tryEmit(WorkoutEvent.PlayRest)
-            nextName?.let {
-              _events.tryEmit(WorkoutEvent.AnnounceExercise(it))
-            }
-            runCountdown()
-          }
-        }
-      }
-
-      completeWorkout()
-    }
-  }
-
-  private suspend fun runCountdown() {
-    val halfwayMark = _uiState.value.totalPhaseDurationSeconds / 2
-
-    while (_uiState.value.timeRemainingSeconds > 0) {
-      delay(1000)
-
-      if (!_uiState.value.isPaused) {
-        val nextTime = _uiState.value.timeRemainingSeconds - 1
-        _uiState.value = _uiState.value.copy(timeRemainingSeconds = nextTime)
-
-        val state = _uiState.value
-        if (state.phase == WorkoutPhase.WORK && nextTime == halfwayMark) {
-          _events.tryEmit(WorkoutEvent.PlayHalfway)
-        }
-
-        if ((state.phase == WorkoutPhase.PREPARATION || state.phase == WorkoutPhase.REST) && nextTime in 1..3) {
-          val upcomingExerciseName = if (state.phase == WorkoutPhase.PREPARATION) {
-            state.currentExerciseName
-          } else {
-            state.nextExerciseName ?: ""
-          }
-          _events.tryEmit(WorkoutEvent.PlayCountdown(nextTime, upcomingExerciseName))
-        }
-      }
-    }
-  }
-
-  fun togglePause() {
-    _uiState.value = _uiState.value.copy(isPaused = !_uiState.value.isPaused)
-  }
-
-  fun skip() {
-    timerJob?.cancel()
-    timerJob = viewModelScope.launch {
-      val state = _uiState.value
-      val exercises = config.exercises
-
-      when (state.phase) {
-        WorkoutPhase.PREPARATION -> {
-          startExercise(0)
-        }
-        WorkoutPhase.WORK -> {
-          if (state.currentExerciseIndex < exercises.lastIndex) {
-            if (config.restSeconds > 0) {
-              startRest(state.currentExerciseIndex)
-            } else {
-              startExercise(state.currentExerciseIndex + 1)
-            }
-          } else {
-            completeWorkout()
-          }
-        }
-        WorkoutPhase.REST -> {
-          startExercise(state.currentExerciseIndex + 1)
-        }
-        WorkoutPhase.COMPLETED -> {}
-      }
-    }
-  }
-
-  private fun startExercise(index: Int) {
-    timerJob?.cancel()
-    timerJob = viewModelScope.launch {
-      val exercises = config.exercises
-      if (index in exercises.indices) {
-        for (i in index until exercises.size) {
-          val activeName = exercises[i]
-          val followingName = exercises.getOrNull(i + 1)
-
-          _uiState.value = _uiState.value.copy(
-            phase = WorkoutPhase.WORK,
-            currentExerciseIndex = i,
-            currentExerciseName = activeName,
-            nextExerciseName = followingName,
-            timeRemainingSeconds = config.workSeconds,
-            totalPhaseDurationSeconds = config.workSeconds,
-            isPaused = false
-          )
-          _events.tryEmit(WorkoutEvent.PlayTop)
-          runCountdown()
-
-          if (i < exercises.lastIndex && config.restSeconds > 0) {
-            startRest(i)
-            return@launch
-          }
-        }
-        completeWorkout()
-      } else {
-        completeWorkout()
-      }
-    }
-  }
-
-  private fun startRest(currentIndex: Int) {
-    timerJob?.cancel()
-    timerJob = viewModelScope.launch {
-      val exercises = config.exercises
-      val nextName = exercises.getOrNull(currentIndex + 1)
-
+  private fun enterWorkPhase(index: Int) {
+    val exercises = config.exercises
+    if (index in exercises.indices) {
       _uiState.value = _uiState.value.copy(
-        phase = WorkoutPhase.REST,
-        currentExerciseIndex = currentIndex,
-        timeRemainingSeconds = config.restSeconds,
-        totalPhaseDurationSeconds = config.restSeconds,
+        phase = WorkoutPhase.WORK,
+        currentExerciseIndex = index,
+        currentExerciseName = exercises[index],
+        nextExerciseName = exercises.getOrNull(index + 1),
+        timeRemainingSeconds = config.workSeconds,
+        totalPhaseDurationSeconds = config.workSeconds,
         isPaused = false
       )
-      _events.tryEmit(WorkoutEvent.PlayRest)
-      nextName?.let {
-        _events.tryEmit(WorkoutEvent.AnnounceExercise(it))
-      }
-      runCountdown()
-
-      startExercise(currentIndex + 1)
+      _events.tryEmit(WorkoutEvent.PlayTop)
+    } else {
+      enterCompletedPhase()
     }
   }
 
-  private fun completeWorkout() {
+  private fun enterRestPhase(currentIndex: Int) {
+    val exercises = config.exercises
+    val nextName = exercises.getOrNull(currentIndex + 1)
+    _uiState.value = _uiState.value.copy(
+      phase = WorkoutPhase.REST,
+      currentExerciseIndex = currentIndex,
+      nextExerciseName = nextName,
+      timeRemainingSeconds = config.restSeconds,
+      totalPhaseDurationSeconds = config.restSeconds,
+      isPaused = false
+    )
+    _events.tryEmit(WorkoutEvent.PlayRest)
+    nextName?.let {
+      _events.tryEmit(WorkoutEvent.AnnounceExercise(it))
+    }
+  }
+
+  private fun enterCompletedPhase() {
     _uiState.value = _uiState.value.copy(
       phase = WorkoutPhase.COMPLETED,
       timeRemainingSeconds = 0,
@@ -350,6 +171,83 @@ class WorkoutViewModel(
     )
     repository.clearActiveSession()
     _events.tryEmit(WorkoutEvent.PlayComplete)
+  }
+
+  private fun startTimerLoop() {
+    timerJob?.cancel()
+    timerJob = viewModelScope.launch {
+      while (_uiState.value.phase != WorkoutPhase.COMPLETED) {
+        delay(1000)
+        if (!_uiState.value.isPaused) {
+          val nextTime = _uiState.value.timeRemainingSeconds - 1
+          if (nextTime >= 0) {
+            _uiState.value = _uiState.value.copy(timeRemainingSeconds = nextTime)
+            handleTickEffects(nextTime)
+          }
+          if (nextTime <= 0) {
+            goToNextPhase()
+          }
+        }
+      }
+    }
+  }
+
+  private fun handleTickEffects(nextTime: Int) {
+    val state = _uiState.value
+    val halfwayMark = state.totalPhaseDurationSeconds / 2
+
+    if (state.phase == WorkoutPhase.WORK && nextTime == halfwayMark) {
+      _events.tryEmit(WorkoutEvent.PlayHalfway)
+    }
+
+    if (state.phase == WorkoutPhase.PREPARATION || state.phase == WorkoutPhase.REST) {
+      val upcomingExerciseName = if (state.phase == WorkoutPhase.PREPARATION) {
+        state.currentExerciseName
+      } else {
+        state.nextExerciseName ?: ""
+      }
+      if (nextTime == 4) {
+        _events.tryEmit(WorkoutEvent.PlayCountdownName(upcomingExerciseName))
+      } else if (nextTime in 1..3) {
+        _events.tryEmit(WorkoutEvent.PlayCountdownNumber(nextTime))
+      }
+    }
+  }
+
+  private fun goToNextPhase() {
+    val state = _uiState.value
+    val exercises = config.exercises
+
+    when (state.phase) {
+      WorkoutPhase.PREPARATION -> {
+        enterWorkPhase(0)
+      }
+      WorkoutPhase.WORK -> {
+        if (state.currentExerciseIndex < exercises.lastIndex) {
+          if (config.restSeconds > 0) {
+            enterRestPhase(state.currentExerciseIndex)
+          } else {
+            enterWorkPhase(state.currentExerciseIndex + 1)
+          }
+        } else {
+          enterCompletedPhase()
+        }
+      }
+      WorkoutPhase.REST -> {
+        enterWorkPhase(state.currentExerciseIndex + 1)
+      }
+      WorkoutPhase.COMPLETED -> {}
+    }
+  }
+
+  fun togglePause() {
+    _uiState.value = _uiState.value.copy(isPaused = !_uiState.value.isPaused)
+  }
+
+  fun skip() {
+    // Simply transition to the next phase synchronously in the state flow.
+    // The active timer loop will pick it up on the next tick.
+    goToNextPhase()
   }
 
   fun saveCurrentSession() {
@@ -372,15 +270,6 @@ class WorkoutViewModel(
   }
 
   fun restart() {
-    _uiState.value = WorkoutUiState(
-      phase = WorkoutPhase.PREPARATION,
-      currentExerciseIndex = 0,
-      currentExerciseName = config.exercises.firstOrNull() ?: "",
-      nextExerciseName = config.exercises.getOrNull(1),
-      timeRemainingSeconds = config.prepSeconds,
-      totalPhaseDurationSeconds = config.prepSeconds,
-      isPaused = false
-    )
     repository.clearActiveSession()
     startWorkout()
   }

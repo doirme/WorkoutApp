@@ -193,11 +193,15 @@ class WorkoutViewModelTest {
     testScheduler.advanceTimeBy(2000)
     testScheduler.runCurrent()
 
-    // 3 seconds remaining should emit PlayCountdown(3, ...)
-    val countdownEvents = collectedEvents.filterIsInstance<WorkoutEvent.PlayCountdown>()
-    assertEquals(1, countdownEvents.size)
-    assertEquals(3, countdownEvents[0].count)
-    assertEquals("Exercise 1", countdownEvents[0].exerciseName)
+    // 4 seconds remaining should emit PlayCountdownName
+    val nameEvents = collectedEvents.filterIsInstance<WorkoutEvent.PlayCountdownName>()
+    assertEquals(1, nameEvents.size)
+    assertEquals("Exercise 1", nameEvents[0].exerciseName)
+
+    // 3 seconds remaining should emit PlayCountdownNumber(3)
+    val numberEvents = collectedEvents.filterIsInstance<WorkoutEvent.PlayCountdownNumber>()
+    assertEquals(1, numberEvents.size)
+    assertEquals(3, numberEvents[0].count)
 
     collectJob.cancel()
   }
