@@ -68,4 +68,27 @@ class SetupViewModel(private val repository: WorkoutRepository) : ViewModel() {
   fun resetExercisesToDefault() {
     repository.resetExercisesToDefault()
   }
+
+  fun getCompletedWorkoutDates(): Set<String> {
+    return repository.getCompletedWorkoutDates()
+  }
+
+  fun getNamedExerciseLists(): Map<String, List<String>> {
+    return repository.getNamedExerciseLists()
+  }
+
+  fun saveCurrentListAs(name: String) {
+    if (name.isBlank()) return
+    repository.saveNamedExerciseList(name.trim(), config.value.exercises)
+  }
+
+  fun deleteNamedList(name: String) {
+    repository.deleteNamedExerciseList(name)
+  }
+
+  fun loadNamedList(name: String) {
+    val templates = repository.getNamedExerciseLists()
+    val exercises = templates[name] ?: return
+    repository.saveConfig(config.value.copy(exercises = exercises))
+  }
 }

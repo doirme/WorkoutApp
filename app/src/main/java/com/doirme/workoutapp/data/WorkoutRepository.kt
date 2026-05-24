@@ -24,6 +24,11 @@ interface WorkoutRepository {
   fun loadActiveSession(): ActiveSession?
   fun clearActiveSession()
   fun resetExercisesToDefault()
+  fun recordWorkoutCompletion()
+  fun getCompletedWorkoutDates(): Set<String>
+  fun saveNamedExerciseList(name: String, exercises: List<String>)
+  fun getNamedExerciseLists(): Map<String, List<String>>
+  fun deleteNamedExerciseList(name: String)
 }
 
 class SharedPreferencesWorkoutRepository(context: Context) : WorkoutRepository {
@@ -48,6 +53,74 @@ class SharedPreferencesWorkoutRepository(context: Context) : WorkoutRepository {
   override fun resetExercisesToDefault() {
     val current = config.value
     saveConfig(current.copy(exercises = defaultExercises))
+  }
+
+  override fun recordWorkoutCompletion() {
+    val sdf = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+    val today = sdf.format(java.util.Date())
+    val completed = getCompletedWorkoutDates().toMutableSet()
+    completed.add(today)
+    sharedPreferences.edit().putStringSet("completed_workout_dates", completed).apply()
+  }
+
+  override fun getCompletedWorkoutDates(): Set<String> {
+    return sharedPreferences.getStringSet("completed_workout_dates", emptySet()) ?: emptySet()
+  }
+
+  override fun saveNamedExerciseList(name: String, exercises: List<String>) {
+    val keys = getSavedNamedListKeys().toMutableSet()
+    keys.add(name)
+    sharedPreferences.edit().apply {
+      putStringSet("saved_named_lists_keys", keys)
+      putString("named_list_prefix_$name", exercises.joinToString("|||"))
+      apply()
+    }
+  }
+
+  override fun getNamedExerciseLists(): Map<String, List<String>> {
+    val keys = getSavedNamedListKeys()
+    val result = mutableMapOf<String, List<String>>()
+    for (key in keys) {
+      val exerciseString = sharedPreferences.getString("named_list_prefix_$key", null)
+      if (exerciseString != null) {
+        val list = if (exerciseString.isEmpty()) emptyList() else exerciseString.split("|||")
+        result[key] = list
+      }
+    }
+    return result
+  }
+
+  override fun deleteNamedExerciseList(name: String) {
+    val keys = getSavedNamedListKeys().toMutableSet()
+    if (keys.remove(name)) {
+      sharedPreferences.edit().apply {
+        putStringSet("saved_named_lists_keys", keys)
+        remove("named_list_prefix_$name")
+        apply()
+      }
+    }
+  }
+
+  private fun getSavedNamedListKeys(): Set<String> {
+    val keys = sharedPreferences.getStringSet("saved_named_lists_keys", null)
+    if (keys == null) {
+      // Pre-populate default templates
+      val defaultTemplates = mapOf(
+        "Full Body HIIT" to defaultExercises,
+        "Abs & Core Focus" to listOf("Crunch abdo", "Planche", "Planche sur la droite", "Planche sur la gauche", "Lever de genoux"),
+        "Cardio Blast" to listOf("Jumping Jacks", "Steps sur chaise", "Squats", "Lever de genoux", "Fente")
+      )
+      val templateNames = defaultTemplates.keys
+      sharedPreferences.edit().apply {
+        putStringSet("saved_named_lists_keys", templateNames)
+        for ((name, list) in defaultTemplates) {
+          putString("named_list_prefix_$name", list.joinToString("|||"))
+        }
+        apply()
+      }
+      return templateNames
+    }
+    return keys
   }
 
   private val _config = MutableStateFlow(loadConfig())

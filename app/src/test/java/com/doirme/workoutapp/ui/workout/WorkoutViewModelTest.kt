@@ -25,6 +25,8 @@ class WorkoutViewModelTest {
   ) : WorkoutRepository {
     private var savedSession: ActiveSession? = null
 
+    private val completedDates = mutableSetOf<String>()
+
     override fun saveConfig(newConfig: WorkoutConfig) {}
 
     override fun saveActiveSession(session: ActiveSession) {
@@ -40,6 +42,28 @@ class WorkoutViewModelTest {
     }
 
     override fun resetExercisesToDefault() {}
+
+    override fun recordWorkoutCompletion() {
+      completedDates.add("2026-05-24")
+    }
+
+    override fun getCompletedWorkoutDates(): Set<String> {
+      return completedDates
+    }
+
+    private val namedLists = mutableMapOf<String, List<String>>()
+
+    override fun saveNamedExerciseList(name: String, exercises: List<String>) {
+      namedLists[name] = exercises
+    }
+
+    override fun getNamedExerciseLists(): Map<String, List<String>> {
+      return namedLists
+    }
+
+    override fun deleteNamedExerciseList(name: String) {
+      namedLists.remove(name)
+    }
 
     // Helper for setup in tests
     fun setSavedSession(session: ActiveSession) {

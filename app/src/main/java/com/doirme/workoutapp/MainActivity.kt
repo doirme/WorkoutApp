@@ -8,11 +8,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import com.doirme.workoutapp.data.SharedPreferencesWorkoutRepository
 import com.doirme.workoutapp.theme.WorkoutAppTheme
 
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+
+    if (savedInstanceState == null) {
+      val repository = SharedPreferencesWorkoutRepository(applicationContext)
+      repository.clearActiveSession()
+    }
 
     enableEdgeToEdge()
     setContent {

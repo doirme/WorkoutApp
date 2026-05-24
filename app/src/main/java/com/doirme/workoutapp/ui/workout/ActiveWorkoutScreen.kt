@@ -56,11 +56,17 @@ fun ActiveWorkoutScreen(
   // Handle Speech Events
   LaunchedEffect(key1 = ttsReady) {
     if (ttsReady) {
+      val localTts = tts
+      if (localTts != null && state.phase == WorkoutPhase.PREPARATION && state.timeRemainingSeconds > 3) {
+        localTts.speak(state.currentExerciseName, TextToSpeech.QUEUE_FLUSH, null, null)
+      }
+
       viewModel.events.collect { event ->
         val localTts = tts ?: return@collect
         when (event) {
           is WorkoutEvent.AnnounceExercise -> {
-            localTts.speak("Next exercise: ${event.name}", TextToSpeech.QUEUE_FLUSH, null, null)
+            val prefix = if (state.phase == WorkoutPhase.PREPARATION) "" else "Next exercise: "
+            localTts.speak("$prefix${event.name}", TextToSpeech.QUEUE_FLUSH, null, null)
           }
           is WorkoutEvent.PlayCountdownName -> {
             localTts.speak("${event.exerciseName} starts in", TextToSpeech.QUEUE_FLUSH, null, null)
